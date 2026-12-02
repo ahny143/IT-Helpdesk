@@ -1,5 +1,7 @@
 const Ticket = require("../models/Ticket");
 const TicketHistory = require("../models/TicketHistory");
+const User = require("../models/User");
+const ratingService = require("./ratingService");
 const slaService = require("./slaService");
 
 const STATUSES = ["OPEN", "ASSIGNED", "IN_PROGRESS", "PENDING", "RESOLVED", "CLOSED"];
@@ -69,4 +71,37 @@ const getItSupportDashboard = async (userId) => {
     return { ...summary, progress, recentTickets: recentWithSla, nearDeadline, breached };
 };
 
-module.exports = { getEmployeeDashboard, getItSupportDashboard };
+const getAdminDashboard = async () => {
+    const [summary, ratings, userGroups, attentionTickets] = await Promise.all([
+        getTicketSummary({}),
+        ratingService.statistics(),
+        User.aggregate([{ $group: { _id: { role: "$role", isActive: "$isActive" }, count: { $sum: 1 } } }]),
+        Ticket.find({ slaDueAt: { $exists: true, $ne: null }, status: { $nin: ["RESOLVED", "CLOSED"] } })
+            .select("ticketCode title priority status employeeId assigneeId pendingType slaDueAt slaPausedAt slaRemainingMinutes")
+            .populate("employeeId", "fullName email")
+            .populate("assigneeId", "fullName email")
+    ]);
+    const users = { total: 0, active: 0, inactive: 0, byRole: { EMPLOYEE: 0, IT_SUPPORT: 0, ADMIN: 0 } };
+    for (const group of userGroups) {
+        users.total += group.count;
+        if (group._id.isActive) users.active += group.count;
+        else users.inactive += group.count;
+        if (users.byRole[group._id.role] !== undefined) users.byRole[group._id.role] += group.count;
+    }
+    const nearDeadline = [];
+    const breached = [];
+    const priorityRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    for (const ticket of attentionTickets) {
+        const remainingMinutes = await slaService.currentRemaining(ticket);
+        const slaStatus = slaService.getStatus(ticket, remainingMinutes);
+        const item = { ticketId: ticket._id, ticketCode: ticket.ticketCode, title: ticket.title, priority: ticket.priority, status: ticket.status, slaStatus, remainingMinutes, slaDueAt: ticket.slaDueAt, employee: ticket.employeeId, assignee: ticket.assigneeId };
+        if (slaStatus === "NEAR_DEADLINE") nearDeadline.push(item);
+        if (slaStatus === "BREACHED") breached.push(item);
+    }
+    const sortAttention = (left, right) => (priorityRank[left.priority] - priorityRank[right.priority]) || ((left.remainingMinutes || 0) - (right.remainingMinutes || 0));
+    nearDeadline.sort(sortAttention);
+    breached.sort(sortAttention);
+    return { tickets: summary, sla: summary.slaSummary, ratings, users, attentionTickets: { nearDeadline: nearDeadline.slice(0, 5), breached: breached.slice(0, 5) } };
+};
+
+module.exports = { getEmployeeDashboard, getItSupportDashboard, getAdminDashboard };

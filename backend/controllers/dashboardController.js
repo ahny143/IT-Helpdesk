@@ -10,4 +10,9 @@ const itSupport = async (req, res, next) => {
     catch (error) { next(error); }
 };
 
-module.exports = { employee, itSupport };
+const admin = async (req, res, next) => {
+    try { res.json({ success: true, data: await dashboardService.getAdminDashboard() }); }
+    catch (error) { next(error); }
+};
+
+module.exports = { employee, itSupport, admin };
