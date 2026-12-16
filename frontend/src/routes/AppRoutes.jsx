@@ -13,6 +13,7 @@ import CreateTicket from "../pages/employee/CreateTicket";
 import TicketDetail from "../pages/tickets/TicketDetail";
 import Reports from "../pages/admin/Reports";
 import RatingManagement from "../pages/admin/RatingManagement";
+import PerformanceReport from "../pages/admin/PerformanceReport";
 
 export default function AppRoutes() {
     return <Routes>
@@ -30,11 +31,14 @@ export default function AppRoutes() {
                     <Route path="/tickets/new" element={<CreateTicket />} />
                 </Route>
             </Route>
-            <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
-                <Route path="/admin/users" element={<UserManagement />} />
-                <Route path="/admin/categories" element={<CategoryManagement />} />
-                <Route path="/admin/reports" element={<Reports />} />
-                <Route path="/admin/ratings" element={<RatingManagement />} />
+            <Route element={<EmployeeLayout />}>
+                <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
+                    <Route path="/admin/users" element={<UserManagement />} />
+                    <Route path="/admin/categories" element={<CategoryManagement />} />
+                    <Route path="/admin/reports" element={<Reports />} />
+                    <Route path="/admin/ratings" element={<RatingManagement />} />
+                    <Route path="/admin/performance" element={<PerformanceReport />} />
+                </Route>
             </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
